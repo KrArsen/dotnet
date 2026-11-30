@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sqlserver-env
+  labels:
+    app: sqlserver
+data:
+  ACCEPT_EULA: "Y"
+  MSSQL_PID: "Developer"

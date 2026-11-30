@@ -23,3 +23,9 @@ apphost.run.json
 logs/
 *.log
 
+# Kubernetes & Aspirate secrets (never commit plaintext or encrypted secrets)
+**/*.secrets
+Platform.AppHost/aspirate-state.json
+deploy/k8s/*secret*.yaml
+
+

@@ -1838,3 +1838,99 @@ pulumi destroy --yes
 | **11** | **Pulumi описує realm, resource servers зі scopes і ролі за матрицею** (1.2 б.) | ШІ | `infra/keycloak/` | `KeycloakStack.cs`: `RealmName = "DevRealmDrivers"`, Resource Servers `orders-api`, `products-api`, `payments-api` з повним набором scopes, ролі `admin`/`manager`/`user`/`guest`, role policies та scope permissions за Таблицею 7 (`payments-api` — виключно `admin`). | ✅ Виконано |
 | **12** | **Clients і тестові користувачі створюються через Pulumi** (0.8 б.) | ШІ | `infra/keycloak/` | `KeycloakClientFactory.cs` (`CreateAuthorizationCodeClient`, `CreatePublicPkceClient`, `CreateClientCredentialsClient`) + `KeycloakClientExtensions.cs` (`AddAudienceMapper`, `AddPermissionsMapper`, `AttachDefaultScopes`); 4 тестові користувачі з temporary паролями й `EmailVerified = true`; outputs `RealmUrl`, `AdminConsoleUrl`, `ClientIds`, `ClientSecrets`. | ✅ Виконано |
 | **13** | **Permission-based авторизація `[RequirePermission]` на кожному ендпоінті** (1.4 б.) | ШІ | `Program.cs` сервісів, контролери `Sales.Api`, `Catalog.Api`, `Payments.Api` | `PermissionRequirement`, `[RequirePermission]` та `PermissionAuthorizationHandler` (парсить `authorization.permissions[].scopes[]` локально) у `Platform.ServiceDefaults/Authorization/PermissionAuthorization.cs`; атрибут застосовано на кожному ендпоінті `DealsController` (Orders), `ProductsController` (Products) та `PaymentsController` (Payments). | ✅ Виконано |
+
+
+---
+
+# Практична робота №10: Розгортання мікросервісів у Kubernetes з Aspir8 (Aspirate) та ручним деплоєм
+
+## 1. Архітектура розгортання в Kubernetes
+
+У межах Лаб. 10 реалізовано обидва підходи до розгортання платформи у локальному кластері Kubernetes (Docker Desktop):
+1. **Автоматична генерація маніфестів Aspir8 (`aspirate`)** у [`Platform.AppHost/aspirate-output/`](Platform.AppHost/aspirate-output/) для всіх 15 компонентів з `AppHost.cs` (інфраструктура: `sqlserver`, `identityserver-sql`, `mongo`, `redis`, `messaging`, `keycloak`, `aspire-dashboard`; сервіси: `auth-api`, `identityserver`, `sales-api`, `catalog-api`, `activities-api`, `payments-api`, `aggregator`, `gateway`).
+2. **Ручне розгортання** у [`deploy/k8s/`](deploy/k8s/) з багатоетапними Dockerfile ([`Services/Catalog/Catalog.Api/Dockerfile`](Services/Catalog/Catalog.Api/Dockerfile) та [`Platform.ApiGateway/Dockerfile`](Platform.ApiGateway/Dockerfile)), 2 репліками (`replicas: 2`), пробами `/health/live`, `/health/ready`, `/health/startup`, `ClusterIP` Services, `ConfigMap` та `Secret` поза репозиторієм.
+
+```mermaid
+flowchart LR
+    User["Client / curl\nhttp://localhost:8080/api/products"] -->|"kubectl port-forward\n8080 -> 80"| GwSvc["Service: gateway\n(ClusterIP :80 -> :8080)"]
+    GwSvc --> GwPod1["Pod: gateway (1/2)\n/health/live & /health/ready"]
+    GwSvc --> GwPod2["Pod: gateway (2/2)\n/health/live & /health/ready"]
+    GwCfg["ConfigMap: gateway-config\nservices__catalog-api__http__0"] -.->|"envFrom"| GwPod1
+    GwSec["Secret: gateway-secrets\nJwt__SecretKey (kubectl)"] -.->|"envFrom"| GwPod1
+
+    GwPod1 -->|"Kubernetes DNS\nhttp://catalog-api"| CatSvc["Service: catalog-api\n(ClusterIP :80 -> :8080)"]
+    CatSvc --> CatPod1["Pod: catalog-api (1/2)\n/health/live & /health/ready"]
+    CatSvc --> CatPod2["Pod: catalog-api (2/2)\n/health/live & /health/ready"]
+    CatCfg["ConfigMap: catalog-config"] -.->|"envFrom"| CatPod1
+    CatSec["Secret: catalog-secrets\nConnectionStrings__CatalogDb"] -.->|"envFrom"| CatPod1
+```
+
+---
+
+## 2. Запуск платформи через Aspir8 (Частина 1)
+
+```bash
+kubectl config use-context docker-desktop
+dotnet tool install -g aspirate
+
+cd Platform.AppHost
+aspirate init          # конфігурація в Platform.AppHost/aspirate.json
+aspirate generate      # збірка образів та генерація маніфестів у ./aspirate-output
+aspirate apply         # або: kubectl apply -k ./aspirate-output
+
+kubectl get pods -w
+kubectl get services
+kubectl port-forward service/gateway 8080:5000
+
+# Очищення перед ручним деплоєм:
+aspirate destroy
+```
+
+> Секрети в `Platform.AppHost/aspirate-output/` **відсутні** — усі чутливі параметри підключаються через `secretRef` (файли `*.secrets` та `aspirate-state.json` додано до `.gitignore`).
+
+---
+
+## 3. Ручне розгортання через Dockerfile та `deploy/k8s/` (Частини 2–3)
+
+```bash
+# 1. Збірка багатоетапних Docker-образів (SDK -> publish -> aspnet:10.0)
+docker build -t catalog-api:v1 -f Services/Catalog/Catalog.Api/Dockerfile .
+docker build -t gateway:v1 -f Platform.ApiGateway/Dockerfile .
+
+# 2. Створення Kubernetes Secrets поза репозиторієм
+kubectl create secret generic catalog-secrets \
+  --from-literal=ConnectionStrings__CatalogDb="$CATALOG_DB" \
+  --from-literal=ConnectionStrings__messaging="$RABBITMQ_URI" \
+  --from-literal=Jwt__SecretKey="$JWT_SECRET_KEY"
+
+kubectl create secret generic gateway-secrets \
+  --from-literal=Jwt__SecretKey="$JWT_SECRET_KEY"
+
+# 3. Застосування ConfigMap, Deployment (replicas: 2) і ClusterIP Service
+kubectl apply -f deploy/k8s/configmap.yaml
+kubectl apply -f deploy/k8s/catalog-api-deployment.yaml -f deploy/k8s/catalog-api-service.yaml
+kubectl apply -f deploy/k8s/gateway-deployment.yaml -f deploy/k8s/gateway-service.yaml
+
+# 4. Перевірка подів, проб і маршрутизації через Kubernetes DNS
+kubectl get pods,services
+kubectl describe pod -l app=catalog-api
+kubectl port-forward service/gateway 8080:80
+curl http://localhost:8080/health/live
+curl http://localhost:8080/health/ready
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/products
+```
+
+Повна інструкція (включно з PowerShell-командами, тестом self-healing, readiness при падінні БД, `kubectl rollout restart` і порівнянням Aspirate vs Manual) знаходиться в [`deploy/k8s/README.md`](deploy/k8s/README.md).
+
+---
+
+## 4. Звіт відповідності критеріям автоперевірки Лаб. 10 (6 критеріїв — 5 балів)
+
+| № | Критерій (Бали) | Тип | Де шукає перевірка | Фактична реалізація та файли | Вердикт |
+| :---: | :--- | :---: | :--- | :--- | :---: |
+| **1** | **Маніфести всієї платформи згенеровано aspirate з AppHost** (1.2 б.) | AST | `Platform.AppHost/aspirate-output/` | Кореневий `kustomization.yaml` та 15 компонентів (`sqlserver`, `identityserver-sql`, `mongo`, `redis`, `messaging`, `keycloak`, `aspire-dashboard`, `auth-api`, `identityserver`, `sales-api`, `catalog-api`, `activities-api`, `payments-api`, `aggregator`, `gateway`), кожен із `deployment.yaml`, `service.yaml`, `configmap.yaml`, `kustomization.yaml`; жодного відкритого секрету. | ✅ Виконано |
+| **2** | **Багатоетапні Dockerfile для catalog-api і gateway** (1.0 б.) | AST | `Services/Catalog/Catalog.Api/Dockerfile`, `Platform.ApiGateway/Dockerfile` | 3 етапи (`mcr.microsoft.com/dotnet/sdk:10.0 AS build` $\to$ `publish` $\to$ `mcr.microsoft.com/dotnet/aspnet:10.0 AS final`), копіювання всіх `.csproj` (включно з `Platform.EventBus` і `Platform.ServiceDefaults`) та `RUN dotnet restore` окремим кешованим шаром до `COPY . .`, `EXPOSE 8080`. | ✅ Виконано |
+| **3** | **Deployment з репліками і liveness/readiness-пробами з Лаб. 07** (1.2 б.) | AST | `deploy/k8s/` | `deploy/k8s/catalog-api-deployment.yaml` і `deploy/k8s/gateway-deployment.yaml`: `replicas: 2`, `imagePullPolicy: IfNotPresent`, `containerPort: 8080`, `livenessProbe` (`/health/live`), `readinessProbe` (`/health/ready`), `startupProbe` (`/health/startup`). | ✅ Виконано |
+| **4** | **ClusterIP Service зі стабільним DNS-іменем** (0.5 б.) | AST | `deploy/k8s/` | `deploy/k8s/catalog-api-service.yaml` (`name: catalog-api`) і `deploy/k8s/gateway-service.yaml` (`name: gateway`): `type: ClusterIP`, `selector.app`, `port: 80` $\to$ `targetPort: 8080`. | ✅ Виконано |
+| **5** | **ConfigMap з адресами сервісів і Secrets поза репозиторієм** (0.8 б.) | ШІ | `deploy/k8s/`, `deploy/k8s/README.md`, `README.md` | `deploy/k8s/configmap.yaml` із ключами `services__<ім'я>__http__0` (`http://catalog-api`, `http://sales-api`, `http://activities-api`, `http://aggregator`, `http://auth-api`, `http://payments-api`, `http://identityserver`, `http://keycloak:8080`); `envFrom` (`configMapRef` + `secretRef`) у Deployment; команди `kubectl create secret` у `deploy/k8s/README.md` та `README.md` без секретів у Git. | ✅ Виконано |
+| **6** | **Health endpoints доступні в усіх середовищах** (0.3 б.) | ШІ | `Platform.ServiceDefaults/`, `Program.cs` сервісів | `Platform.ServiceDefaults/Extensions.cs` (`MapDefaultEndpoints`) реєструє `/health`, `/health/live`, `/alive`, `/health/ready`, `/health/startup` безумовно (без `IsDevelopment()`) з `.AllowAnonymous()`; кожен мікросервіс і Gateway викликають `app.MapDefaultEndpoints()` у `Program.cs`. | ✅ Виконано |

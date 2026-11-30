@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aspire-dashboard-env
+  labels:
+    app: aspire-dashboard
+data:
+  ASPNETCORE_URLS: "http://+:18888"
+  DOTNET_DASHBOARD_OTLP_ENDPOINT_URL: "http://+:18889"
+  DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"

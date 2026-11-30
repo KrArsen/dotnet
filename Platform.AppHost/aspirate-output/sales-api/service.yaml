@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sales-api
+  labels:
+    app: sales-api
+spec:
+  type: ClusterIP
+  selector:
+    app: sales-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

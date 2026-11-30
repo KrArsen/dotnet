@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: activities-api
+  labels:
+    app: activities-api
+spec:
+  type: ClusterIP
+  selector:
+    app: activities-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

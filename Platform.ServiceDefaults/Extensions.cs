@@ -209,42 +209,44 @@ public static class Extensions
     }
 
     /// <summary>
-    /// Публікує розділені endpoints health checks у всіх середовищах (не лише в Development):
-    /// - /health/live та /alive: лише liveness-перевірки (тег "live", без зовнішніх залежностей, < 100 мс)
+    /// Публікує розділені endpoints health checks у ВСІХ середовищах (Development, Staging, Production)
+    /// з явним AllowAnonymous(), щоб Kubernetes liveness/readiness/startup проби працювали без JWT-токена:
+    /// - /health/live та /alive: лише liveness-перевірки (тег "live", без зовнішніх залежностей, &lt; 100 мс)
     /// - /health/ready: readiness-перевірки (тег "ready": БД, кеш Redis, downstream gRPC) із деталізацією у JSON
     /// - /health/startup: startup-перевірка готовності сервісу
     /// - /health: повний звіт стану всіх перевірок у JSON (для Aspire Dashboard WithHttpHealthCheck)
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
+        // Реєструємо безумовно в усіх середовищах (включно з Production), щоб проби Kubernetes працювали завжди
         app.MapHealthChecks(HealthEndpointPath, new HealthCheckOptions
         {
             ResponseWriter = WriteHealthJsonResponse
-        });
+        }).AllowAnonymous();
 
         app.MapHealthChecks(LivenessEndpointPath, new HealthCheckOptions
         {
             Predicate = r => r.Tags.Contains("live"),
             ResponseWriter = WriteHealthJsonResponse
-        });
+        }).AllowAnonymous();
 
         app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
         {
             Predicate = r => r.Tags.Contains("live"),
             ResponseWriter = WriteHealthJsonResponse
-        });
+        }).AllowAnonymous();
 
         app.MapHealthChecks(ReadinessEndpointPath, new HealthCheckOptions
         {
             Predicate = r => r.Tags.Contains("ready"),
             ResponseWriter = WriteHealthJsonResponse
-        });
+        }).AllowAnonymous();
 
         app.MapHealthChecks(StartupEndpointPath, new HealthCheckOptions
         {
             Predicate = r => r.Tags.Contains("live") || r.Tags.Contains("ready"),
             ResponseWriter = WriteHealthJsonResponse
-        });
+        }).AllowAnonymous();
 
         return app;
     }

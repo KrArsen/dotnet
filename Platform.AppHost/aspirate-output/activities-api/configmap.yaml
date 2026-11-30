@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: activities-api-env
+  labels:
+    app: activities-api
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  ConnectionStrings__ActivitiesDb: "mongodb://mongo:27017/ActivitiesDb"
+  ConnectionStrings__redis: "redis:6379"
+  IdentityServer__Authority: "http://identityserver:5005"
+  Jwt__Audience: "Platform.Microservices"
+  Jwt__Issuer: "Platform.Auth.Api"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
+  OTEL_SERVICE_NAME: "activities-api"
+  services__identityserver__http__0: "http://identityserver:5005"
+  services__keycloak__http__0: "http://keycloak:8080"

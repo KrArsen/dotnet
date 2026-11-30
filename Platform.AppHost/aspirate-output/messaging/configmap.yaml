@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: messaging-env
+  labels:
+    app: messaging
+data:
+  RABBITMQ_DEFAULT_VHOST: "/"

@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  labels:
+    app: gateway
+    app.kubernetes.io/part-of: crm-platform
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  # Service Discovery (.NET Aspire формат: подвійне підкреслення -> двокрапка у конфігурації)
+  # DNS-імена відповідають metadata.name об'єктів Service у тому самому namespace
+  services__catalog-api__http__0: "http://catalog-api"
+  services__sales-api__http__0: "http://sales-api"
+  services__orders-api__http__0: "http://sales-api"
+  services__activities-api__http__0: "http://activities-api"
+  services__reviews-api__http__0: "http://activities-api"
+  services__aggregator__http__0: "http://aggregator"
+  services__auth-api__http__0: "http://auth-api"
+  services__payments-api__http__0: "http://payments-api"
+  services__identityserver__http__0: "http://identityserver"
+  services__keycloak__http__0: "http://keycloak:8080"
+  Jwt__Issuer: "Platform.Auth.Api"
+  Jwt__Audience: "Platform.Microservices"
+  IdentityServer__Authority: "http://identityserver"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-config
+  labels:
+    app: catalog-api
+    app.kubernetes.io/part-of: crm-platform
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  services__identityserver__http__0: "http://identityserver"
+  services__keycloak__http__0: "http://keycloak:8080"
+  Jwt__Issuer: "Platform.Auth.Api"
+  Jwt__Audience: "Platform.Microservices"
+  IdentityServer__Authority: "http://identityserver"
+  ConnectionStrings__redis: "redis:6379"

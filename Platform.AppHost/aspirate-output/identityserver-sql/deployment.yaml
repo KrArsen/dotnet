@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identityserver-sql
+  labels:
+    app: identityserver-sql
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identityserver-sql
+  template:
+    metadata:
+      labels:
+        app: identityserver-sql
+    spec:
+      containers:
+        - name: identityserver-sql
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: tcp
+              containerPort: 1433
+          envFrom:
+            - configMapRef:
+                name: identityserver-sql-env
+            - secretRef:
+                name: identityserver-sql-secrets
+                optional: true

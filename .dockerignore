@@ -1,0 +1,14 @@
+**/.git
+**/.vs
+**/.idea
+**/bin
+**/obj
+**/logs
+**/*.user
+**/*.suo
+Platform.AppHost/aspirate-output
+deploy/
+infra/
+docs/
+db/
+README.md
